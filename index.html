@@ -373,14 +373,28 @@ function run(){
   say(w.length?w.join('、')+'います。席数や条件を見直すか、もう一度押してください':'席替えしました'+(S.front.length||S.pairs.length?'（条件はすべて満たしています）':''),w.length);
 }
 
-function stopReveal(){clearInterval(timer);timer=null;hidden=null;$('#reveal').textContent='順番に発表';renderRoom()}
+let rOrder=null;
+function stopReveal(){timer=null;rOrder=null;hidden=null;$('#reveal').textContent='順番に発表';renderRoom()}
+function nextReveal(){
+  if(!timer)return;const k=rOrder.shift();if(!k){stopReveal();return}
+  hidden.delete(k);popK=k;
+  if(!rOrder.length){timer=null;rOrder=null;hidden=null;$('#reveal').textContent='順番に発表';say('全員発表しました')}
+  else say(`あと${rOrder.length}人（Enterで次へ／Escで全員表示）`);
+  renderRoom();
+}
 $('#reveal').onclick=()=>{
-  if(timer){stopReveal();return}
+  if(timer){stopReveal();say('');return}
   const ks=Object.keys(S.layout);if(!ks.length)return;
-  hidden=new Set(ks);sel=null;renderRoom();$('#reveal').textContent='すべて表示';
-  const order=shuffle(ks.slice());
-  timer=setInterval(()=>{const k=order.shift();if(!k){stopReveal();return}hidden.delete(k);popK=k;renderRoom()},450);
+  hidden=new Set(ks);sel=null;rOrder=shuffle(ks.slice());timer=true;
+  $('#reveal').textContent='すべて表示';renderRoom();
+  if(document.activeElement)document.activeElement.blur();
+  say(`Enter（または座席表をタップ）で1人ずつ発表します。全${ks.length}人`);
 };
+document.addEventListener('keydown',e=>{
+  if(!timer||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
+  if(e.key==='Enter'||e.key===' '){e.preventDefault();nextReveal()}
+  else if(e.key==='Escape'){e.preventDefault();stopReveal();say('')}
+});
 
 $('#go').onclick=()=>{if(timer)stopReveal();run()};
 $('#undo').onclick=()=>{const u=undoSt.pop();if(!u)return;Object.assign(S,JSON.parse(u));sel=null;commit();say('元に戻しました')};
@@ -400,7 +414,7 @@ document.querySelectorAll('.mode button').forEach(b=>b.onclick=()=>{
 });
 $('#grid').addEventListener('click',e=>{
   const b=e.target.closest('.seat');if(!b)return;const k=b.dataset.k;
-  if(timer){stopReveal();return}
+  if(timer){nextReveal();return}
   if(mode==='off'){push();if(S.disabled.includes(k))S.disabled=S.disabled.filter(x=>x!==k);else{S.disabled.push(k);delete S.layout[k];S.locks=S.locks.filter(x=>x!==k)}commit();return}
   if(mode==='lock'){if(!S.layout[k]){say('生徒が座っている席だけ固定できます',1);return}push();S.locks=S.locks.includes(k)?S.locks.filter(x=>x!==k):S.locks.concat(k);commit();return}
   if(S.disabled.includes(k))return;
